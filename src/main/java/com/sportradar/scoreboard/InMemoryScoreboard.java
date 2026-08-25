@@ -1,5 +1,8 @@
 package com.sportradar.scoreboard;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -13,6 +16,8 @@ import java.util.Set;
  * <p>Matches are stored in a {@link java.util.LinkedHashMap} keyed by the
  * {@code homeTeam|awayTeam} pair. A separate {@link java.util.HashSet} tracks
  * all currently active team names to enforce the one-match-per-team constraint.
+ * A parallel event-log map retains the full {@link MatchEvent} history for every
+ * match, including finished ones, for the lifetime of this scoreboard instance.
  *
  * <p>This implementation is <strong>not thread-safe</strong>. If multiple threads
  * access the same instance concurrently, external synchronisation is required.
@@ -20,6 +25,7 @@ import java.util.Set;
 public class InMemoryScoreboard implements ScoreboardService {
 
     private final Map<String, Match> matches = new LinkedHashMap<>();
+    private final Map<String, List<MatchEvent>> eventLogs = new LinkedHashMap<>();
     private final Set<String> activeTeams = new HashSet<>();
     private long sequenceCounter = 0;
 
@@ -41,10 +47,14 @@ public class InMemoryScoreboard implements ScoreboardService {
             throw new IllegalStateException("Team is already playing: " + awayTeam);
         }
 
+        String key = matchKey(homeTeam, awayTeam);
         Match match = new Match(homeTeam, awayTeam, 0, 0, ++sequenceCounter);
-        matches.put(matchKey(homeTeam, awayTeam), match);
+        matches.put(key, match);
         activeTeams.add(homeTeam);
         activeTeams.add(awayTeam);
+        List<MatchEvent> log = new ArrayList<>();
+        log.add(new MatchEvent.MatchStarted(homeTeam, awayTeam, Instant.now()));
+        eventLogs.put(key, log);
         return match;
     }
 
@@ -68,6 +78,7 @@ public class InMemoryScoreboard implements ScoreboardService {
 
         Match updated = new Match(match.homeTeam(), match.awayTeam(), homeScore, awayScore, match.startSequence());
         matches.put(key, updated);
+        eventLogs.get(key).add(new MatchEvent.ScoreUpdated(match.homeTeam(), match.awayTeam(), homeScore, awayScore, Instant.now()));
         return updated;
     }
 
@@ -83,9 +94,28 @@ public class InMemoryScoreboard implements ScoreboardService {
                     "Match not found: " + match.homeTeam() + " vs " + match.awayTeam());
         }
 
+        Match current = matches.get(key);
+        eventLogs.get(key).add(new MatchEvent.MatchFinished(
+                current.homeTeam(), current.awayTeam(),
+                current.homeScore(), current.awayScore(),
+                Instant.now()));
         matches.remove(key);
         activeTeams.remove(match.homeTeam());
         activeTeams.remove(match.awayTeam());
+    }
+
+    @Override
+    public List<MatchEvent> getMatchEvents(Match match) {
+        if (match == null) {
+            throw new IllegalArgumentException("Match must not be null");
+        }
+        String key = matchKey(match.homeTeam(), match.awayTeam());
+        List<MatchEvent> log = eventLogs.get(key);
+        if (log == null) {
+            throw new MatchNotFoundException(
+                    "Match not found: " + match.homeTeam() + " vs " + match.awayTeam());
+        }
+        return Collections.unmodifiableList(log);
     }
 
     @Override

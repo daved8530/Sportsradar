@@ -50,6 +50,20 @@ public interface ScoreboardService {
     void finishMatch(Match match);
 
     /**
+     * Returns the chronological, append-only event log for the specified match.
+     *
+     * <p>Events are recorded for every state change: {@link MatchEvent.MatchStarted},
+     * {@link MatchEvent.ScoreUpdated}, and {@link MatchEvent.MatchFinished}. Finished matches
+     * retain their event log for a fixed retention period after the scoreboard is created.
+     *
+     * @param match the match whose event log is requested (identified by its home/away team pair)
+     * @return an unmodifiable, chronologically ordered list of events
+     * @throws IllegalArgumentException if {@code match} is null
+     * @throws MatchNotFoundException   if no event log exists for the given match
+     */
+    List<MatchEvent> getMatchEvents(Match match);
+
+    /**
      * Returns all in-progress matches ordered by:
      * <ol>
      *   <li>Total score (home + away) descending.</li>
