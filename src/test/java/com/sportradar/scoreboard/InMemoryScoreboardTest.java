@@ -141,6 +141,14 @@ class InMemoryScoreboardTest {
         }
 
         @Test
+        void throwsForFinishedMatch() {
+            Match match = scoreboard.startMatch("Mexico", "Canada");
+            scoreboard.finishMatch(match);
+
+            assertThrows(MatchNotFoundException.class, () -> scoreboard.updateScore(match, 1, 0));
+        }
+
+        @Test
         void updatedMatchIsReflectedInSummary() {
             Match match = scoreboard.startMatch("Mexico", "Canada");
             scoreboard.updateScore(match, 3, 2);
@@ -228,6 +236,14 @@ class InMemoryScoreboardTest {
             List<Match> summary = scoreboard.getSummary();
             assertEquals("Argentina", summary.get(0).homeTeam());
             assertEquals("Germany", summary.get(1).homeTeam());
+        }
+
+        @Test
+        void returnsUnmodifiableList() {
+            scoreboard.startMatch("Mexico", "Canada");
+            List<Match> summary = scoreboard.getSummary();
+
+            assertThrows(UnsupportedOperationException.class, summary::clear);
         }
 
         @Test
