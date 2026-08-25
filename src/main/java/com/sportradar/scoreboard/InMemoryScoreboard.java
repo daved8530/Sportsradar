@@ -31,12 +31,8 @@ public class InMemoryScoreboard implements ScoreboardService {
 
     @Override
     public Match startMatch(String homeTeam, String awayTeam) {
-        if (homeTeam == null || homeTeam.isBlank()) {
-            throw new IllegalArgumentException("Home team name must not be blank");
-        }
-        if (awayTeam == null || awayTeam.isBlank()) {
-            throw new IllegalArgumentException("Away team name must not be blank");
-        }
+        validateTeamName(homeTeam, "Home");
+        validateTeamName(awayTeam, "Away");
         if (homeTeam.equals(awayTeam)) {
             throw new IllegalArgumentException("Home and away teams must be different");
         }
@@ -60,21 +56,9 @@ public class InMemoryScoreboard implements ScoreboardService {
 
     @Override
     public Match updateScore(Match match, int homeScore, int awayScore) {
-        if (match == null) {
-            throw new IllegalArgumentException("Match must not be null");
-        }
-        if (homeScore < 0) {
-            throw new IllegalArgumentException("Home score must not be negative");
-        }
-        if (awayScore < 0) {
-            throw new IllegalArgumentException("Away score must not be negative");
-        }
-
-        String key = matchKey(match.homeTeam(), match.awayTeam());
-        if (!matches.containsKey(key)) {
-            throw new MatchNotFoundException(
-                    "Match not found: " + match.homeTeam() + " vs " + match.awayTeam());
-        }
+        validateScore(homeScore, "Home");
+        validateScore(awayScore, "Away");
+        String key = requireMatchInProgress(match);
 
         Match updated = new Match(match.homeTeam(), match.awayTeam(), homeScore, awayScore, match.startSequence());
         matches.put(key, updated);
@@ -84,15 +68,7 @@ public class InMemoryScoreboard implements ScoreboardService {
 
     @Override
     public void finishMatch(Match match) {
-        if (match == null) {
-            throw new IllegalArgumentException("Match must not be null");
-        }
-
-        String key = matchKey(match.homeTeam(), match.awayTeam());
-        if (!matches.containsKey(key)) {
-            throw new MatchNotFoundException(
-                    "Match not found: " + match.homeTeam() + " vs " + match.awayTeam());
-        }
+        String key = requireMatchInProgress(match);
 
         Match current = matches.get(key);
         eventLogs.get(key).add(new MatchEvent.MatchFinished(
@@ -124,6 +100,30 @@ public class InMemoryScoreboard implements ScoreboardService {
                 .sorted(Comparator.<Match, Integer>comparing(Match::totalScore, Comparator.reverseOrder())
                         .thenComparing(Match::startSequence, Comparator.reverseOrder()))
                 .toList();
+    }
+
+    private String requireMatchInProgress(Match match) {
+        if (match == null) {
+            throw new IllegalArgumentException("Match must not be null");
+        }
+        String key = matchKey(match.homeTeam(), match.awayTeam());
+        if (!matches.containsKey(key)) {
+            throw new MatchNotFoundException(
+                    "Match not found: " + match.homeTeam() + " vs " + match.awayTeam());
+        }
+        return key;
+    }
+
+    private static void validateTeamName(String name, String label) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException(label + " team name must not be blank");
+        }
+    }
+
+    private static void validateScore(int score, String label) {
+        if (score < 0) {
+            throw new IllegalArgumentException(label + " score must not be negative");
+        }
     }
 
     private String matchKey(String homeTeam, String awayTeam) {
